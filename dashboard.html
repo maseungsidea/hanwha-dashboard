@@ -71,6 +71,20 @@
                     <i class="fa-regular fa-clock text-slate-400"></i>
                     <span id="last-updated-label">--:--</span>
                 </div>
+                <!-- 자동 롤링 컨트롤 -->
+                <button id="auto-play-btn" onclick="toggleAutoPlay()"
+                    class="bg-white border border-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-sm text-slate-500 font-bold cursor-pointer">
+                    <i class="fa-solid fa-play" id="auto-play-icon"></i>
+                    <span id="auto-play-label">자동전환</span>
+                </button>
+                <!-- 전환 간격 선택 -->
+                <select id="interval-select" onchange="updateInterval()"
+                    class="bg-white border border-slate-200 px-2 py-1.5 rounded-lg text-slate-500 font-bold text-[10px] shadow-sm cursor-pointer outline-none">
+                    <option value="5000">5초</option>
+                    <option value="10000" selected>10초</option>
+                    <option value="20000">20초</option>
+                    <option value="30000">30초</option>
+                </select>
                 <!-- 수동 새로고침 버튼 -->
                 <button id="refresh-btn" onclick="loadData()"
                     class="bg-white border border-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-sm text-slate-500 font-bold cursor-pointer">
@@ -94,6 +108,10 @@
                     <p class="text-xs font-bold uppercase tracking-widest">데이터 로딩 중...</p>
                 </div>
             </div>
+        </div>
+
+        <!-- 페이지 인디케이터 -->
+        <div id="page-indicator" class="shrink-0 flex justify-center items-center gap-2 py-2">
         </div>
 
         <!-- Footer -->
@@ -605,10 +623,140 @@
             </div>`;
     }
 
+    // ============================================================
+    // 자동 롤링 기능
+    // ============================================================
+    const autoPlay = {
+        timer: null,
+        running: false,
+        intervalMs: 10000,
+        tabOrder: ['mission','summary','briefing','charts','trends','policy'],
+    };
+
+    function getCurrentTabIndex() {
+        return autoPlay.tabOrder.indexOf(state.activeTab);
+    }
+
+    function nextTab() {
+        const nextIdx = (getCurrentTabIndex() + 1) % autoPlay.tabOrder.length;
+        switchTab(autoPlay.tabOrder[nextIdx]);
+        updateIndicator();
+        updateProgressBar();
+    }
+
+    function startAutoPlay() {
+        if (autoPlay.timer) clearInterval(autoPlay.timer);
+        autoPlay.timer = setInterval(nextTab, autoPlay.intervalMs);
+        autoPlay.running = true;
+        document.getElementById('auto-play-icon').className = 'fa-solid fa-pause';
+        document.getElementById('auto-play-label').textContent = '정지';
+        document.getElementById('auto-play-btn').style.background = '#f37321';
+        document.getElementById('auto-play-btn').style.color = 'white';
+        document.getElementById('auto-play-btn').style.borderColor = '#f37321';
+        updateIndicator();
+        startProgressBar();
+    }
+
+    function stopAutoPlay() {
+        if (autoPlay.timer) clearInterval(autoPlay.timer);
+        autoPlay.timer = null;
+        autoPlay.running = false;
+        document.getElementById('auto-play-icon').className = 'fa-solid fa-play';
+        document.getElementById('auto-play-label').textContent = '자동전환';
+        document.getElementById('auto-play-btn').style.background = '';
+        document.getElementById('auto-play-btn').style.color = '';
+        document.getElementById('auto-play-btn').style.borderColor = '';
+        stopProgressBar();
+        updateIndicator();
+    }
+
+    function toggleAutoPlay() {
+        autoPlay.running ? stopAutoPlay() : startAutoPlay();
+    }
+
+    function updateInterval() {
+        autoPlay.intervalMs = parseInt(document.getElementById('interval-select').value);
+        if (autoPlay.running) {
+            stopAutoPlay();
+            startAutoPlay();
+        }
+    }
+
+    // 프로그레스 바 (남은 시간 시각화)
+    let progressTimer = null;
+    let progressEl = null;
+
+    function startProgressBar() {
+        stopProgressBar();
+        // 기존 바 제거 후 새로 생성
+        const existing = document.getElementById('progress-bar-wrap');
+        if (existing) existing.remove();
+
+        const wrap = document.createElement('div');
+        wrap.id = 'progress-bar-wrap';
+        wrap.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:3px;z-index:9999;background:#e2e8f0;';
+        progressEl = document.createElement('div');
+        progressEl.style.cssText = 'height:100%;width:0%;background:#f37321;transition:width linear;';
+        wrap.appendChild(progressEl);
+        document.body.appendChild(wrap);
+
+        let start = Date.now();
+        progressEl.style.transition = `width ${autoPlay.intervalMs}ms linear`;
+        requestAnimationFrame(() => { progressEl.style.width = '100%'; });
+
+        progressTimer = setInterval(() => {
+            start = Date.now();
+            progressEl.style.transition = 'none';
+            progressEl.style.width = '0%';
+            requestAnimationFrame(() => {
+                progressEl.style.transition = `width ${autoPlay.intervalMs}ms linear`;
+                progressEl.style.width = '100%';
+            });
+        }, autoPlay.intervalMs);
+    }
+
+    function stopProgressBar() {
+        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+        const el = document.getElementById('progress-bar-wrap');
+        if (el) el.remove();
+        progressEl = null;
+    }
+
+    function updateProgressBar() {
+        if (!autoPlay.running) return;
+        if (progressEl) {
+            progressEl.style.transition = 'none';
+            progressEl.style.width = '0%';
+            requestAnimationFrame(() => {
+                progressEl.style.transition = `width ${autoPlay.intervalMs}ms linear`;
+                progressEl.style.width = '100%';
+            });
+        }
+    }
+
+    // 페이지 인디케이터 (하단 점)
+    function updateIndicator() {
+        const container = document.getElementById('page-indicator');
+        if (!container) return;
+        container.innerHTML = autoPlay.tabOrder.map((tabId, idx) => {
+            const isActive = tabId === state.activeTab;
+            const item = navItems.find(n => n.id === tabId);
+            return `
+                <button onclick="switchTab('${tabId}');updateIndicator();${autoPlay.running ? 'stopAutoPlay();startAutoPlay();' : ''}"
+                    class="flex items-center gap-1.5 px-2 py-1 rounded-full transition-all text-[9px] font-bold uppercase tracking-wider
+                    ${isActive ? 'bg-hanwha text-white shadow-md' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}"
+                    title="${item ? item.label : ''}">
+                    <i class="fa-solid ${item ? item.icon : 'fa-circle'} text-[8px]"></i>
+                    ${isActive ? `<span>${item ? item.label : ''}</span>` : ''}
+                </button>`;
+        }).join('');
+    }
+
     // --- Init ---
     renderSidebar();
-    switchTab('mission');  // 미션 탭은 정적 데이터이므로 바로 표시
-    loadData();            // 구글 시트 데이터 초기 로드
+    switchTab('mission');
+    loadData();
+    updateIndicator();
     </script>
 </body>
 </html>
