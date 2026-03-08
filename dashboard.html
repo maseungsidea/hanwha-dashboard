@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antigravity Strategic Sales Dashboard</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&family=Noto+Sans+KR:wght@400;600;900&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .chart-container { position: relative; width: 100%; max-width: 600px; margin-left: auto; margin-right: auto; height: 300px; max-height: 400px; }
+        .text-hanwha { color: #f37321; }
+        .bg-hanwha { background-color: #f37321; }
+        .border-hanwha { border-color: #f37321; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+
+        /* 로딩 스피너 */
+        .spinner { border: 3px solid #f1f5f9; border-top: 3px solid #f37321; border-radius: 50%; width: 28px; height: 28px; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* 새로고침 버튼 */
+        #refresh-btn { transition: all 0.2s; }
+        #refresh-btn:hover { background: #f37321; color: white; border-color: #f37321; }
+        #refresh-btn:active { transform: scale(0.96); }
+        #refresh-btn.loading i { animation: spin 0.8s linear infinite; }
+    </style>
+</head>
+<body class="h-screen flex overflow-hidden text-[13px]">
+
+    <!-- Sidebar -->
+    <aside class="w-60 bg-white border-r border-slate-200 flex flex-col shrink-0 shadow-sm z-20">
+        <div class="p-6 flex items-center gap-3">
+            <div class="bg-hanwha p-2 rounded-lg text-white shadow-lg shadow-orange-100">
+                <i class="fa-solid fa-chart-line text-lg"></i>
+            </div>
+            <span class="font-bold text-lg tracking-tight text-slate-800 uppercase">Hanwha Hub</span>
+        </div>
+        <nav class="flex-1 px-3 space-y-1 mt-2" id="sidebar-nav"></nav>
+        <div class="p-4 border-t border-slate-100">
+           <div class="bg-slate-50 p-3 rounded-xl flex flex-col gap-1 text-center">
+              <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">Strategy Management</p>
+              <p class="text-[10px] text-hanwha font-bold">Hanwha General Insurance</p>
+           </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col overflow-hidden p-6 gap-5 bg-slate-50">
+        
+        <!-- Header -->
+        <header class="flex justify-between items-end shrink-0">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-none">전략영업 데이터 분석 센터</h1>
+                <p class="text-slate-400 text-[10px] font-bold mt-2 uppercase tracking-[0.2em] flex items-center gap-2">
+                    <span class="w-6 h-[1px] bg-hanwha"></span>
+                    <span id="header-subtitle">VISION & STRATEGIC PILLARS</span>
+                </p>
+            </div>
+            <div class="flex items-center gap-3 font-mono font-bold text-[10px] text-slate-400 uppercase tracking-widest">
+                <!-- 마지막 업데이트 시각 -->
+                <div class="bg-white border border-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-sm">
+                    <i class="fa-regular fa-clock text-slate-400"></i>
+                    <span id="last-updated-label">--:--</span>
+                </div>
+                <!-- 수동 새로고침 버튼 -->
+                <button id="refresh-btn" onclick="loadData()"
+                    class="bg-white border border-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-sm text-slate-500 font-bold cursor-pointer">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>새로고침</span>
+                </button>
+                <!-- 연결 상태 표시 -->
+                <div class="bg-white border border-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-2 shadow-sm" id="sync-status">
+                    <div class="w-2 h-2 bg-slate-300 rounded-full" id="sync-dot"></div>
+                    <span id="sync-text">Connecting...</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dynamic Content Area -->
+        <div id="content-area" class="flex-1 overflow-y-auto overflow-x-hidden min-h-0 pr-2">
+            <!-- 초기 로딩 표시 -->
+            <div class="flex items-center justify-center h-full">
+                <div class="flex flex-col items-center gap-3 text-slate-400">
+                    <div class="spinner"></div>
+                    <p class="text-xs font-bold uppercase tracking-widest">데이터 로딩 중...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="shrink-0 flex justify-between items-center text-[9px] text-slate-400 font-black uppercase tracking-[0.2em] border-t border-slate-100 pt-4">
+            <div>Strategic Intelligence Platform v3.8.0 • Hanwha Group Intelligence</div>
+            <div class="flex gap-6 font-bold uppercase">
+                <span class="flex items-center gap-2"><div class="w-1.5 h-1.5 bg-emerald-500 rounded-full"></div> Systems Optimal</span>
+                <span class="text-hanwha">Internal Report &amp; Confidential</span>
+            </div>
+        </footer>
+
+    </main>
+
+    <script>
+    // ============================================================
+    // ★ 설정: 구글 Apps Script 배포 URL을 여기에 붙여넣으세요 ★
+    // ============================================================
+    const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbwgBapv-xE_DophkLfp1QnPBSzz5xD5xGFpOzkH4BHIb7oJLp1bja6FYSiR47h_HwDQ/exec';
+    // 예시: 'https://script.google.com/macros/s/AKfycb.../exec'
+    // ============================================================
+
+    // --- State ---
+    const state = {
+        activeTab: 'mission',
+        summaryData: [],       // 구글 시트에서 불러온 요약지표
+        groupedKpiData: [],    // 구글 시트에서 불러온 KPI 달성률
+        totalRate: 0,          // 전체 달성률
+        chartInstances: {},
+        isLoaded: false
+    };
+
+    const categories = ['자동차', '장기', '하이브리드', '기타'];
+
+    const navItems = [
+        { id: 'mission',  icon: 'fa-flag',          label: '미션 및 전략',  subtitle: 'VISION & STRATEGIC PILLARS' },
+        { id: 'summary',  icon: 'fa-table-columns',  label: '성과 요약',    subtitle: 'EXECUTIVE SCORECARD' },
+        { id: 'briefing', icon: 'fa-lightbulb',      label: '전략 브리핑',  subtitle: 'STRATEGIC BRIEFING' },
+        { id: 'charts',   icon: 'fa-chart-simple',   label: '실적 시각화',  subtitle: 'REAL-TIME ANALYTICS' },
+        { id: 'trends',   icon: 'fa-file-lines',     label: '트렌드 리포트', subtitle: 'INDUSTRY TRENDS' },
+        { id: 'policy',   icon: 'fa-shield-halved',  label: '제도 및 규제',  subtitle: 'POLICY & COMPLIANCE' },
+    ];
+
+    // --- 구글 시트 데이터 로드 ---
+    async function loadData() {
+        const btn = document.getElementById('refresh-btn');
+        const syncDot = document.getElementById('sync-dot');
+        const syncText = document.getElementById('sync-text');
+
+        // 버튼 로딩 상태
+        btn.classList.add('loading');
+        btn.disabled = true;
+        syncDot.className = 'w-2 h-2 bg-amber-400 rounded-full animate-pulse';
+        syncText.textContent = 'Syncing...';
+
+        // JSONP로 CORS 완전 우회 (1차) → fetch 폴백 (2차, 웹서버 환경)
+        const callbackName = 'gsCallback_' + Date.now();
+        const TIMEOUT_MS = 10000;
+
+        function onSuccess(data) {
+            clearTimeout(tid);
+            delete window[callbackName];
+            const old = document.getElementById('_jsonp');
+            if (old) old.remove();
+
+            state.summaryData    = data.summary   || [];
+            state.groupedKpiData = data.kpi        || [];
+            state.totalRate      = data.totalRate  || 0;
+            state.isLoaded       = true;
+            document.getElementById('last-updated-label').textContent = data.lastUpdated || '--:--';
+            syncDot.className  = 'w-2 h-2 bg-emerald-500 rounded-full animate-pulse';
+            syncText.textContent = 'Synced';
+            switchTab(state.activeTab);
+            btn.classList.remove('loading');
+            btn.disabled = false;
+        }
+
+        function onError(msg) {
+            clearTimeout(tid);
+            delete window[callbackName];
+            const old = document.getElementById('_jsonp');
+            if (old) old.remove();
+            syncDot.className  = 'w-2 h-2 bg-rose-500 rounded-full';
+            syncText.textContent = 'Error';
+            document.getElementById('content-area').innerHTML = `
+                <div class="flex items-center justify-center h-full">
+                    <div class="bg-white rounded-[24px] border border-rose-100 p-8 text-center shadow-sm max-w-md">
+                        <div class="text-rose-400 text-4xl mb-4"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                        <h3 class="font-black text-slate-800 text-lg mb-2">데이터 연결 실패</h3>
+                        <p class="text-slate-500 text-sm mb-4">구글 시트 API에 연결하지 못했습니다.<br>아래 체크리스트를 확인하세요.</p>
+                        <ul class="text-left text-[11px] text-slate-500 mb-4 space-y-2 px-2">
+                            <li>✅ Apps Script 배포 → 액세스: <b>모든 사용자</b></li>
+                            <li>✅ 구글 시트가 <b>Google 스프레드시트</b> 형식 (.xlsx ❌)</li>
+                            <li>✅ 시트명: <b>요약지표</b>, <b>KPI_달성률</b> 정확히 일치</li>
+                        </ul>
+                        <code class="text-[10px] bg-slate-50 text-rose-500 px-3 py-2 rounded-lg block font-mono">${msg}</code>
+                    </div>
+                </div>`;
+            btn.classList.remove('loading');
+            btn.disabled = false;
+        }
+
+        const tid = setTimeout(() => onError('요청 시간 초과 (10초). 배포 설정을 확인하세요.'), TIMEOUT_MS);
+
+        window[callbackName] = onSuccess;
+        const script = document.createElement('script');
+        script.id = '_jsonp';
+        script.src = SHEET_API_URL + '?callback=' + callbackName;
+        script.onerror = () => {
+            // JSONP 실패 시 fetch 폴백
+            fetch(SHEET_API_URL)
+                .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                .then(onSuccess)
+                .catch(e => onError(e.message));
+        };
+        document.head.appendChild(script);
+    }
+
+    // --- Utils ---
+    const getStatusColor = (rate) => {
+        if (rate >= 100) return '#10B981';
+        if (rate >= 95)  return '#F59E0B';
+        return '#EF4444';
+    };
+
+    const getCategoryAvg = (cat) => {
+        const filtered = state.groupedKpiData.filter(d => d.group === cat);
+        if (!filtered.length) return 0;
+        return (filtered.reduce((a, c) => a + c.rate, 0) / filtered.length).toFixed(1);
+    };
+
+    // --- Sidebar ---
+    function renderSidebar() {
+        document.getElementById('sidebar-nav').innerHTML = navItems.map(item => `
+            <button onclick="switchTab('${item.id}')"
+                class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                    state.activeTab === item.id
+                    ? 'bg-hanwha text-white shadow-lg shadow-orange-100'
+                    : 'text-slate-400 hover:bg-slate-50 hover:text-slate-600'
+                }">
+                <i class="fa-solid ${item.icon} w-5 text-center"></i>
+                ${item.label}
+            </button>
+        `).join('');
+    }
+
+    function switchTab(tabId) {
+        state.activeTab = tabId;
+        renderSidebar();
+
+        const activeItem = navItems.find(i => i.id === tabId);
+        document.getElementById('header-subtitle').innerText = activeItem ? activeItem.subtitle : '';
+
+        const contentArea = document.getElementById('content-area');
+        contentArea.innerHTML = '';
+
+        Object.values(state.chartInstances).forEach(c => c.destroy());
+        state.chartInstances = {};
+
+        const container = document.createElement('div');
+        container.className = 'animate-fade-in flex flex-col gap-5 h-full';
+
+        // 데이터 미로드 시 로딩 표시
+        if (!state.isLoaded && (tabId === 'summary' || tabId === 'charts')) {
+            container.innerHTML = `
+                <div class="flex items-center justify-center h-full">
+                    <div class="flex flex-col items-center gap-3 text-slate-400">
+                        <div class="spinner"></div>
+                        <p class="text-xs font-bold uppercase tracking-widest">구글 시트 데이터 로딩 중...</p>
+                    </div>
+                </div>`;
+            contentArea.appendChild(container);
+            return;
+        }
+
+        switch(tabId) {
+            case 'mission':   container.innerHTML = renderMissionTab();  break;
+            case 'summary':   container.innerHTML = renderSummaryTab();  break;
+            case 'briefing':  container.innerHTML = renderBriefingTab(); break;
+            case 'charts':
+                container.innerHTML = renderChartsTab();
+                setTimeout(initCharts, 0);
+                break;
+            case 'trends':    container.innerHTML = renderTrendsTab();   break;
+            case 'policy':    container.innerHTML = renderPolicyTab();   break;
+        }
+        contentArea.appendChild(container);
+    }
+
+    // ============================================================
+    // ★ 성과 요약 탭 — 구글 시트 데이터 사용
+    // ============================================================
+    function renderSummaryTab() {
+        // 색상 매핑
+        const colorMap = {
+            blue:    { c: 'text-blue-600',    b: 'bg-blue-50'    },
+            rose:    { c: 'text-rose-600',    b: 'bg-rose-50'    },
+            amber:   { c: 'text-amber-600',   b: 'bg-amber-50'   },
+            emerald: { c: 'text-emerald-600', b: 'bg-emerald-50' },
+        };
+
+        const kpiCards = state.summaryData.map(item => {
+            const col = colorMap[item.color] || colorMap['blue'];
+            return `
+                <div class="bg-white p-5 rounded-[20px] border border-slate-100 shadow-sm flex flex-col justify-between h-32">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="p-2 ${col.b} ${col.c} rounded-xl"><i class="fa-solid ${item.icon}"></i></div>
+                        <div class="text-[9px] font-black px-2 py-0.5 rounded-full ${item.isPositive ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'}">${item.rate}</div>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">${item.key}</p>
+                        <div class="flex items-baseline gap-1 font-black text-slate-800 leading-none">
+                            <span class="text-3xl tracking-tighter">${item.value}</span>
+                            <span class="text-[11px] text-slate-400 uppercase font-black">억원/Rate</span>
+                        </div>
+                    </div>
+                </div>`;
+        }).join('');
+
+        const progressBars = categories.map(cat => {
+            const avg = getCategoryAvg(cat);
+            return `
+                <div class="group">
+                    <div class="flex justify-between items-end mb-1.5 font-bold">
+                        <span class="text-sm text-slate-700">${cat} 부문</span>
+                        <span class="text-sm text-slate-800 font-black">${avg}%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-3.5 rounded-full overflow-hidden shadow-inner">
+                        <div class="h-full rounded-full transition-all duration-1000 ${Number(avg) >= 100 ? 'bg-hanwha' : 'bg-rose-500'}"
+                            style="width: ${Math.min(Number(avg), 100)}%"></div>
+                    </div>
+                </div>`;
+        }).join('');
+
+        return `
+            <div class="mb-2">
+                <p class="mb-4 text-sm text-slate-500">주요 경영 지표(KPI)와 부문별 달성률 로드맵입니다. 구글 시트 데이터가 실시간으로 반영됩니다.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-5 shrink-0">${kpiCards}</div>
+            <div class="flex-1 bg-white rounded-[24px] border border-slate-100 p-8 flex flex-col shadow-sm min-h-0">
+                <div class="flex justify-between items-end mb-8 shrink-0 text-slate-800 font-black">
+                    <h3 class="text-xl tracking-tight flex items-center gap-3">
+                        <div class="w-1.5 h-6 bg-hanwha rounded-full"></div>부문별 달성현황 로드맵
+                    </h3>
+                    <p class="text-2xl text-hanwha">Total ${state.totalRate}%</p>
+                </div>
+                <div class="flex-1 flex flex-col justify-around gap-4 min-h-0">${progressBars}</div>
+            </div>`;
+    }
+
+    // ============================================================
+    // ★ 실적 시각화 탭 — 구글 시트 데이터 사용
+    // ============================================================
+    function renderChartsTab() {
+        return `
+            <div class="mb-2">
+                <p class="mb-4 text-sm text-slate-500">부문별 세부 KPI의 목표 대비 달성률을 시각화합니다. 녹색은 초과 달성, 주황색은 정상 범위, 적색은 미달을 의미합니다.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 h-full overflow-y-auto pb-10">
+                ${categories.map(cat => `
+                    <div class="bg-white p-5 rounded-[24px] border border-slate-100 flex flex-col shadow-sm chart-container">
+                        <h3 class="text-sm font-black text-slate-600 mb-4 flex items-center gap-2">
+                            <div class="w-1.5 h-4 bg-blue-600 rounded-full"></div> ${cat} 부문 상세 (%)
+                        </h3>
+                        <div class="relative h-full w-full">
+                            <canvas id="chart-${cat}"></canvas>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>`;
+    }
+
+    function initCharts() {
+        categories.forEach(cat => {
+            const ctx = document.getElementById(`chart-${cat}`);
+            if (!ctx) return;
+            const data = state.groupedKpiData.filter(d => d.group === cat);
+            state.chartInstances[cat] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.map(d => d.name),
+                    datasets: [{
+                        data: data.map(d => d.rate),
+                        backgroundColor: data.map(d => getStatusColor(d.rate)),
+                        borderRadius: 6,
+                        barPercentage: 0.6
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(255,255,255,0.95)',
+                            titleColor: '#1e293b',
+                            bodyColor: '#475569',
+                            borderColor: '#e2e8f0',
+                            borderWidth: 1,
+                            padding: 10,
+                            cornerRadius: 10,
+                            callbacks: { label: ctx => `달성률: ${ctx.raw}%` }
+                        }
+                    },
+                    scales: {
+                        x: { display: false, max: 120 },
+                        y: {
+                            grid: { display: false },
+                            ticks: { font: { family: 'Noto Sans KR', weight: 'bold', size: 11 }, color: '#64748b' }
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    // --- 나머지 탭 (기존 코드 유지) ---
+    function renderMissionTab() {
+        return `
+            <div class="mb-2">
+                <p class="mb-4 text-sm text-slate-500">한화손해보험의 2026년 핵심 가치와 전략적 목표를 시각화한 섹션입니다. 각 전략 필러는 회사의 장기적 성장 방향성을 제시합니다.</p>
+            </div>
+            <div class="bg-gradient-to-r from-[#f37321] via-[#f9a03f] to-[#ffc482] rounded-[24px] p-8 text-white shadow-xl relative overflow-hidden shrink-0 border border-orange-400/20">
+                <div class="relative z-10 flex flex-col md:flex-row items-center justify-between w-full">
+                    <div class="max-w-4xl">
+                        <span class="bg-white/20 text-white text-[9px] font-black px-3 py-0.5 rounded-full uppercase tracking-[0.3em] mb-3 inline-block backdrop-blur-md">Mission 2026</span>
+                        <h2 class="text-3xl font-black mb-2 tracking-tighter drop-shadow-sm leading-tight">'통합 시너지 극대화'로 '가치 성장' 주도</h2>
+                        <p class="text-sm text-white/95 font-medium max-w-2xl leading-relaxed mb-4">고객정보 자산가치 제고와 인적/물적 비용 효율화로 보험손익 개선 기여</p>
+                        <div class="flex gap-3 flex-wrap">
+                            ${[
+                                { l: "자동차보험손익", v: "40% 개선", i: "fa-car" },
+                                { l: "장기보험화", v: "20% 달성", i: "fa-mobile-screen" },
+                                { l: "마케팅비용", v: "효율화 중심", i: "fa-database" }
+                            ].map(item => `
+                                <div class="px-3 py-1.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center gap-2.5">
+                                    <i class="fa-solid ${item.i} text-white/80 text-sm"></i>
+                                    <div class="flex flex-col leading-none">
+                                        <span class="text-[8px] font-bold opacity-70 uppercase mb-0.5">${item.l}</span>
+                                        <span class="text-xs font-black tracking-tight">${item.v}</span>
+                                    </div>
+                                </div>`).join('')}
+                        </div>
+                    </div>
+                </div>
+                <i class="fa-solid fa-rocket absolute -right-8 -bottom-8 text-white/10 text-[10rem] rotate-12"></i>
+            </div>
+            <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-5 min-h-0">
+                ${[
+                    { t: "매출과 손익 균형 성장", c: "#f37321", i: "fa-arrow-trend-up", s: ["자동차 손익개선 기반 질적 성장 도모", "장기TM 상품 P/F 개선 및 영업방식 혁신", "사업비 효율화 (DB구매, 마케팅, 플랫폼 등)"] },
+                    { t: "전사고객 DB 자산화", c: "#00a0e9", i: "fa-gem", s: ["전사DB 통합 활용 체계 구축", "영업지원 Tool 고도화", "고객 배양 프로그램 운영"] },
+                    { t: "디지털채널 경쟁력 강화", c: "#334155", i: "fa-bolt", s: ["전략상품 P/F 확대 및 하이브리드 모델 구축", "디지털청약 프로세스 개선, 앱서비스 다각화", "대물 손해사정 자동화율 제고"] }
+                ].map(p => `
+                    <div class="bg-white rounded-[24px] border border-slate-100 p-6 shadow-sm flex flex-col group" style="border-top: 4px solid ${p.c}">
+                        <div class="flex items-center gap-3 mb-5 shrink-0">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background-color: ${p.c}15; color: ${p.c}">
+                                <i class="fa-solid ${p.i} text-lg"></i>
+                            </div>
+                            <h3 class="text-lg font-black text-slate-800">${p.t}</h3>
+                        </div>
+                        <div class="flex-1 flex flex-col gap-2 min-h-0 overflow-y-auto pr-1">
+                            ${p.s.map((text, i) => `
+                                <div class="p-3 bg-slate-50 rounded-xl border border-slate-100/50 flex items-center gap-3">
+                                    <div class="w-5 h-5 shrink-0 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-[10px] font-black">${i+1}</div>
+                                    <p class="text-[12px] font-bold text-slate-700 leading-snug">${text}</p>
+                                </div>`).join('')}
+                        </div>
+                    </div>`).join('')}
+            </div>`;
+    }
+
+    function renderBriefingTab() {
+        return `
+            <div class="mb-2">
+                <p class="mb-4 text-sm text-slate-500">월간 전략 분석과 부문별 심층 리포트를 제공합니다. 데이터 기반의 성과 분석과 향후 전략 방향을 상세히 기술합니다.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 shrink-0">
+                <div class="md:col-span-2 bg-white border border-slate-100 p-6 rounded-[24px] shadow-sm flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <div class="bg-orange-50 text-hanwha p-3 rounded-2xl shadow-sm"><i class="fa-solid fa-award text-2xl"></i></div>
+                        <div>
+                            <h2 class="text-xl font-black text-slate-800 tracking-tight leading-none underline decoration-orange-200 underline-offset-8">1월 전략영업 인사이트</h2>
+                            <p class="text-[10px] text-slate-400 font-black mt-2 uppercase tracking-[0.1em]">Monthly Core Performance & Strategy Analysis</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-8 items-center pr-4 font-black">
+                        <div class="text-center"><p class="text-[9px] text-slate-300 uppercase mb-1 font-black">Status</p><p class="text-lg text-emerald-500 italic uppercase">Excellent</p></div>
+                        <div class="w-px h-8 bg-slate-100"></div>
+                        <div class="text-center"><p class="text-[9px] text-slate-300 uppercase mb-1 font-black">Period</p><p class="text-lg text-slate-800">JAN 2026</p></div>
+                    </div>
+                </div>
+                <div class="bg-hanwha p-6 rounded-[24px] shadow-xl shadow-orange-100 flex items-center justify-between relative overflow-hidden">
+                    <div class="z-10 relative"><p class="text-white/80 text-[10px] font-black uppercase mb-1 tracking-widest leading-none">Next Phase</p><h3 class="text-white text-xl font-black leading-tight">2월 질적 성장 <br/>전략 가동</h3></div>
+                    <i class="fa-solid fa-rocket text-white/20 absolute -right-4 -bottom-4 text-[6rem]"></i>
+                </div>
+            </div>
+            <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-5 min-h-0">
+                ${['자동차', '장기', '하이브리드'].map((type, i) => `
+                    <div class="bg-white rounded-[32px] border border-slate-100 p-8 shadow-sm flex flex-col hover:shadow-lg transition-all relative overflow-hidden">
+                        <div class="flex justify-between items-start mb-6 shrink-0 text-slate-800">
+                            <div class="flex flex-col gap-1">
+                                <span class="text-[10px] font-black text-hanwha uppercase tracking-widest leading-none">Insight 0${i+1}</span>
+                                <h4 class="text-xl font-black tracking-tighter leading-none">${type} 부문 실적</h4>
+                            </div>
+                            <div class="p-3 bg-orange-50 text-hanwha rounded-2xl">
+                                <i class="fa-solid ${i===0?'fa-car':i===1?'fa-calendar':'fa-share-nodes'} text-lg"></i>
+                            </div>
+                        </div>
+                        <div class="flex-1 space-y-5 min-h-0 overflow-hidden">
+                            <div class="flex items-center gap-3">
+                                <div class="bg-emerald-50 text-emerald-600 px-3 py-1 rounded-lg text-xs font-black border border-emerald-100 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-arrow-trend-up"></i> KPI 우수 달성
+                                </div>
+                            </div>
+                            <p class="text-[13px] text-slate-600 font-medium leading-relaxed">
+                                ${i===0?"전기차 비중 확대에 맞춘 선제적 담보 구성으로 MS 5.9%를 기록하며 시장 지배력을 공고히 했습니다.":
+                                  i===1?"수익성 위주의 장기TM CSM이 49억원을 기록하며 안착했습니다. 고마진 보장성 상품 비중 확대 전략이 주효했습니다.":
+                                  "대면-비대면 채널 간 데이터 쉐어링을 통해 효율성 지표가 대폭 개선되었습니다. 시너지 모델의 가능성이 입증되었습니다."}
+                            </p>
+                            <div class="bg-slate-50 p-5 rounded-[20px] border border-slate-100 mt-auto">
+                                <div class="flex items-center gap-2 mb-2 text-slate-800 font-black text-xs uppercase">
+                                    <i class="fa-solid fa-bolt text-hanwha"></i> Strategic Note
+                                </div>
+                                <p class="text-[12px] text-slate-500 font-medium">
+                                    ${i===0?"상향된 손해율(88.2%) 관리를 위해 우량 가입자 선별을 위한 정밀 언더라이팅 시스템 가동.":
+                                      i===1?"장기고객화(64.3%) 지표 임계치 미달. 2월 중 기존 고객 연계 강화 및 멤버십 혜택 확대 추진.":
+                                      "AI 음성봇 활용 만기 안내 자동화 및 옴니채널 결합 고도화로 가동률 15% 상향 목표."}
+                                </p>
+                            </div>
+                        </div>
+                    </div>`).join('')}
+            </div>`;
+    }
+
+    function renderTrendsTab() {
+        return `
+            <div class="mb-2">
+                <p class="mb-4 text-sm text-slate-500">보험 산업의 최신 트렌드와 기술 변화(AX, 모빌리티 등)를 분석하여 미래 성장 동력을 발굴합니다.</p>
+            </div>
+            <div class="bg-slate-900 rounded-[24px] p-6 text-white shadow-xl relative overflow-hidden shrink-0 border border-white/10 mb-5">
+                <div class="relative z-10 flex items-center justify-between">
+                    <div class="max-w-3xl">
+                        <span class="bg-blue-600 text-[9px] font-black px-3 py-0.5 rounded-full uppercase tracking-[0.3em] mb-2 inline-block">Industry Insight</span>
+                        <h2 class="text-2xl font-black mb-1 leading-none uppercase tracking-tighter">AX 본격화와 고객 경험의 진화</h2>
+                        <p class="text-slate-400 text-xs font-medium">인공지능이 설계부터 보상까지 스며들어 보험 채널의 경계가 무너지고 있습니다.</p>
+                    </div>
+                    <i class="fa-solid fa-earth-asia text-white/5 absolute -right-8 -top-8 text-[10rem]"></i>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 shrink-0 pb-10">
+                ${[
+                    { t:"CM: 초개인화 & 임베디드", i:"fa-mobile-screen", c:"emerald", d1:"마이데이터 기반 맞춤 설계", d1_t:"라이프스타일 정밀 분석 추천.", d2:"임베디드(Embedded) 보험 확산", d2_t:"일상 소비와 결합된 가입 환경." },
+                    { t:"TM: 하이브리드 & AI 어시스트", i:"fa-robot", c:"amber", d1:"AI 상담 어시스턴트 고도화", d1_t:"실시간 STT 및 스크립트 제공.", d2:"불완전판매 AI 자동 모니터링", d2_t:"상담 내용 실시간 리스크 검수." },
+                    { t:"자동차영업: 모빌리티 융합", i:"fa-car", c:"blue", d1:"EV 전용 구독형 보험", d1_t:"배터리 케어 등 특화 담보 주류.", d2:"UBI(운전습관 기반) 2.0", d2_t:"정밀 운전 데이터 기반 실시간 할인." },
+                    { t:"자동차보상: AI 자동 손해사정", i:"fa-shield-halved", c:"rose", d1:"AI 사진 분석 견적 자동화", d1_t:"파손 사진 즉시 수리비 산출.", d2:"비대면 화상 합의 시스템", d2_t:"앱 내 화상 상담으로 신속 보상." }
+                ].map(item => `
+                    <div class="bg-white rounded-[28px] border border-slate-100 p-6 shadow-sm flex flex-col group hover:shadow-lg transition-all">
+                        <div class="flex items-center gap-3 mb-4 font-black text-slate-800">
+                            <div class="p-2.5 rounded-xl ${item.c==='emerald'?'bg-emerald-50 text-emerald-600':item.c==='amber'?'bg-amber-50 text-amber-600':item.c==='blue'?'bg-blue-50 text-blue-600':'bg-rose-50 text-rose-600'}">
+                                <i class="fa-solid ${item.i} text-lg"></i>
+                            </div>
+                            <h3 class="text-lg tracking-tighter">${item.t}</h3>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="p-3 bg-slate-50 rounded-xl border border-slate-100/50">
+                                <p class="font-black text-slate-800 text-[12px] mb-0.5">${item.d1}</p>
+                                <p class="text-[11px] text-slate-500 font-medium">${item.d1_t}</p>
+                            </div>
+                            <div class="p-3 bg-slate-50 rounded-xl border border-slate-100/50">
+                                <p class="font-black text-slate-800 text-[12px] mb-0.5">${item.d2}</p>
+                                <p class="text-[11px] text-slate-500 font-medium">${item.d2_t}</p>
+                            </div>
+                        </div>
+                    </div>`).join('')}
+            </div>`;
+    }
+
+    function renderPolicyTab() {
+        return `
+            <div class="mb-2">
+                <p class="mb-4 text-sm text-slate-500">주요 정책 변경 사항과 규제 대응 현황입니다. 리스크를 사전에 식별하고 기회 요인으로 활용하기 위한 가이드라인입니다.</p>
+            </div>
+            <div class="bg-orange-50 border border-orange-100 p-5 rounded-[24px] flex items-center justify-between shrink-0 shadow-sm mb-5">
+                <div class="flex items-center gap-4 relative z-10">
+                    <div class="bg-hanwha text-white p-2 rounded-xl shadow-lg shadow-orange-200">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-[14px] font-black text-slate-800 leading-tight">2026 하반기 실손의료보험 본인부담금 조정안 확정</h2>
+                        <p class="text-[11px] text-hanwha font-bold mt-1 uppercase tracking-widest font-black">Sales Trigger: Policy Update Confirmed</p>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 shrink-0 pb-10">
+                ${[
+                    { t:"자동차 & 배상책임", i:"fa-car", c:"blue", d:"전기차 충전시설 의무보험 시행에 따른 시장 선점 기회 확대." },
+                    { t:"장기 & 실손의료비", i:"fa-heart-pulse", c:"emerald", d:"4세대 실손 요율 차등제 적용 본격화 및 비급여 모니터링 강화." },
+                    { t:"소비자 보호 & 내부통제", i:"fa-gavel", c:"amber", d:"보험권 책무구조도 조기 도입 논의로 완전판매 준수 관리 필수." },
+                    { t:"자본 건전성 & ESG", i:"fa-book", c:"slate", d:"K-ICS 할인율 단계적 하향에 따른 CSM 질적 성장 압박 증대." }
+                ].map(item => `
+                    <div class="bg-white rounded-[28px] border border-slate-100 p-6 shadow-sm flex flex-col group hover:shadow-lg transition-all min-h-[150px]">
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="p-2.5 rounded-xl ${item.c==='blue'?'bg-blue-50 text-blue-600':item.c==='emerald'?'bg-emerald-50 text-emerald-600':item.c==='amber'?'bg-amber-50 text-amber-600':'bg-slate-50 text-slate-600'}">
+                                <i class="fa-solid ${item.i} text-lg"></i>
+                            </div>
+                            <h3 class="text-lg font-black text-slate-800 tracking-tighter">${item.t}</h3>
+                        </div>
+                        <p class="text-[12px] text-slate-500 leading-relaxed font-medium p-4 bg-slate-50 rounded-2xl border border-slate-100/50 flex-1">${item.d}</p>
+                    </div>`).join('')}
+            </div>`;
+    }
+
+    // --- Init ---
+    renderSidebar();
+    switchTab('mission');  // 미션 탭은 정적 데이터이므로 바로 표시
+    loadData();            // 구글 시트 데이터 초기 로드
+    </script>
+</body>
+</html>
